@@ -1,0 +1,100 @@
+# Production stack used by the CI/CD pipeline (.github/workflows/ci.yml).
+#
+# The pipeline copies this folder (compose.yml, deploy.sh, .env.example, pull-deploy.sh) to the
+# server over SSH and runs deploy.sh, which pulls the new image, sets GARMIN_MCP_IMAGE in .env and
+# restarts the service. In pull mode the server does this by itself: pull-deploy.sh, run by a
+# systemd timer, installs these files from the newest image and runs deploy.sh.
+# Your own settings live in .env next to this file; deploys only change its GARMIN_MCP_IMAGE line
+# (and, over SSH, the call limits when the pipeline sends values for them).
+#
+# Manual commands, run in this folder on the server as the user that owns it
+# (for example: sudo -iu deploy, then cd garmin-mcp). Do not run them as root.
+#   ./deploy.sh status          what runs now and the recent deploys
+#   ./deploy.sh rollback        go back to the version that ran before
+#   ./deploy.sh backup          save a consistent copy of the database
+#   docker compose logs -f      follow the logs
+#
+# Your own settings (how the reverse proxy reaches the service, see below) go in
+# compose.override.yml here. Docker Compose loads it automatically and the pipeline never
+# touches it.
+name: garmin-mcp
+
+services:
+  garmin-mcp:
+    image: ${GARMIN_MCP_IMAGE:?GARMIN_MCP_IMAGE is set by deploy.sh}
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: https://${DOMAIN:?set DOMAIN in .env}
+      # Optional: other host names for the same service, and the hub page (see .env.example).
+      ALIAS_DOMAINS: ${ALIAS_DOMAINS:-}
+      HUB_DOMAIN: ${HUB_DOMAIN:-}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Optional. If empty, a key is generated once in the data volume (back it up). It encrypts
+      # the stored Garmin connections (the personal API keys and the tokens).
+      MASTER_KEY: ${MASTER_KEY:-}
+      # The service holds no shared Garmin credentials: each user pastes their own personal API
+      # key on the account page. The only operator setting is GARMIN_API_URL (a test override
+      # for a local mock; never set it in production).
+      # Optional: limits of the requests to Garmin. Each user's key gets a personal API key of
+      # their own, so the limits protect the service: 10 per minute for the whole service, 100
+      # per user per day and 100 per user per week by default; 0 means no limit. The Personal
+      # API does not publish its limits: adjust them after you see how Garmin behaves.
+      GARMIN_CALLS_PER_MINUTE: ${GARMIN_CALLS_PER_MINUTE:-}
+      GARMIN_CALLS_PER_USER_PER_DAY: ${GARMIN_CALLS_PER_USER_PER_DAY:-}
+      GARMIN_CALLS_PER_USER_PER_WEEK: ${GARMIN_CALLS_PER_USER_PER_WEEK:-}
+      # Optional: SMTP server for e-mails to administrators about access requests, and for the
+      # welcome e-mail to approved people.
+      SMTP_URL: ${SMTP_URL:-}
+      NOTIFY_FROM: ${NOTIFY_FROM:-}
+      SENT_IMAP_URL: ${SENT_IMAP_URL:-}
+      SENT_IMAP_MAILBOX: ${SENT_IMAP_MAILBOX:-}
+      # Optional: Matomo web analytics on the website pages. Off without MATOMO_SITE_ID.
+      MATOMO_SITE_ID: ${MATOMO_SITE_ID:-}
+      MATOMO_URL: ${MATOMO_URL:-}
+      MATOMO_JS: ${MATOMO_JS:-}
+      MATOMO_PHP: ${MATOMO_PHP:-}
+      # true also reports the use of the MCP endpoint (tool names, outcomes, app names).
+      MATOMO_TRACK_MCP: ${MATOMO_TRACK_MCP:-}
+      # Optional secret: with it, those events also carry the IP address of the MCP request.
+      MATOMO_TOKEN: ${MATOMO_TOKEN:-}
+      # true sends the sign-in email address as Matomo User ID (signed-in pages, MCP events).
+      MATOMO_USER_ID: ${MATOMO_USER_ID:-}
+    # No port is published on this machine. Your reverse proxy reaches the service in one of
+    # these ways (setup-server.sh writes the matching compose.override.yml):
+    #   - a proxy in Docker (Traefik, ...): on a Docker network shared with it, at garmin-mcp:3000;
+    #   - a proxy installed on this machine (nginx, Caddy): compose.override.yml publishes
+    #     127.0.0.1:HOST_PORT;
+    #   - the bundled Caddy below (COMPOSE_PROFILES=caddy): on the default network.
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "5"
+
+  # Optional HTTPS front end for servers without a reverse proxy: set COMPOSE_PROFILES=caddy
+  # in .env. Caddy then answers on ports 80 and 443 and gets a Let's Encrypt certificate.
+  caddy:
+    image: caddy:2
+    profiles: [caddy]
+    restart: unless-stopped
+    depends_on: [garmin-mcp]
+    ports:
+      - "80:80"
+      - "443:443"
+    command: caddy reverse-proxy --from ${DOMAIN} --to garmin-mcp:3000
+    volumes:
+      - caddy-data:/data
+
+volumes:
+  data:
+  caddy-data:

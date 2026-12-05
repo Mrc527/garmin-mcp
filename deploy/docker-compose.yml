@@ -1,0 +1,69 @@
+# Run the multi-user web service with automatic HTTPS (Let's Encrypt) through Caddy.
+#
+#   cd deploy
+#   cp .env.example .env    # set DOMAIN, ADMIN_EMAIL and ADMIN_PASSWORD
+#   docker compose up -d
+#
+# Then open https://$DOMAIN, sign in as the administrator and add https://$DOMAIN/mcp
+# as a custom connector in Claude.
+#
+# The project name keeps this stack apart from other Compose stacks in a folder called "deploy"
+# (for example MCP for PADI or MCP for iCloud): their containers and volumes would otherwise
+# share names.
+name: garmin-mcp
+
+services:
+  garmin-mcp:
+    build: ..
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: https://${DOMAIN}
+      TRUST_PROXY: "1"
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Optional. If empty, a key is generated once in the data volume (back it up). It encrypts
+      # the stored Garmin connections (the personal API keys and the tokens).
+      MASTER_KEY: ${MASTER_KEY:-}
+      # The service holds no shared Garmin credentials: each user pastes their own personal API
+      # key on the account page.
+      # Optional: limits of the requests to Garmin. Each user's key gets a personal API key of
+      # their own, so the limits protect the service: 10 per minute for the whole service, 100
+      # per user per day and 100 per user per week by default; 0 means no limit. The Personal
+      # API does not publish its limits: adjust them after you see how Garmin behaves.
+      GARMIN_CALLS_PER_MINUTE: ${GARMIN_CALLS_PER_MINUTE:-}
+      GARMIN_CALLS_PER_USER_PER_DAY: ${GARMIN_CALLS_PER_USER_PER_DAY:-}
+      GARMIN_CALLS_PER_USER_PER_WEEK: ${GARMIN_CALLS_PER_USER_PER_WEEK:-}
+      # Optional: e-mails to administrators about access requests and welcome e-mails to
+      # approved people (your own SMTP server).
+      SMTP_URL: ${SMTP_URL:-}
+      NOTIFY_FROM: ${NOTIFY_FROM:-}
+      SENT_IMAP_URL: ${SENT_IMAP_URL:-}
+      SENT_IMAP_MAILBOX: ${SENT_IMAP_MAILBOX:-}
+      # Optional: Matomo web analytics on the website pages. Off without MATOMO_SITE_ID.
+      MATOMO_SITE_ID: ${MATOMO_SITE_ID:-}
+      MATOMO_URL: ${MATOMO_URL:-}
+      MATOMO_JS: ${MATOMO_JS:-}
+      MATOMO_PHP: ${MATOMO_PHP:-}
+      # true also reports the use of the MCP endpoint (tool names, outcomes, app names).
+      MATOMO_TRACK_MCP: ${MATOMO_TRACK_MCP:-}
+      # Optional secret: with it, those events also carry the IP address of the MCP request.
+      MATOMO_TOKEN: ${MATOMO_TOKEN:-}
+      # true sends the sign-in email address as Matomo User ID (signed-in pages, MCP events).
+      MATOMO_USER_ID: ${MATOMO_USER_ID:-}
+    volumes:
+      - data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [garmin-mcp]
+    ports:
+      - "80:80"
+      - "443:443"
+    command: caddy reverse-proxy --from ${DOMAIN} --to garmin-mcp:3000
+    volumes:
+      - caddy-data:/data
+
+volumes:
+  data:
+  caddy-data:

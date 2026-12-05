@@ -1,0 +1,67 @@
+import type en from "../en/common.js";
+
+/** Translations (it): common. Every key of ../en/common.ts, the same placeholders and markup. */
+export default {
+  "common.appName": "MCP for Garmin",
+
+  "common.nav.main": "Navigazione principale",
+  "common.nav.account": "Account Garmin",
+  "common.nav.accountShort": "Garmin",
+  "common.nav.connections": "App collegate",
+  "common.nav.connectionsShort": "App",
+  "common.nav.security": "Sicurezza",
+  "common.nav.admin": "Admin",
+  "common.nav.requestsWaiting": "Richieste di accesso in attesa",
+  "common.nav.signedInAs": "Accesso eseguito come {email}",
+  "common.nav.signOut": "Esci",
+  "common.nav.signIn": "Accedi",
+
+  "common.footer.author": "Autore: <a href=\"https://marco.visin.ch\" target=\"_blank\" rel=\"noopener noreferrer\">Marco Visin</a>",
+  "common.footer.servers": "Server MCP: <a href=\"https://mcp.visin.ch\" target=\"_blank\" rel=\"noopener noreferrer\">mcp.visin.ch</a>",
+  "common.footer.about": "MCP for Garmin collega il tuo assistente IA (Claude, ChatGPT, Gemini, Cursor, VS Code e altri) ai tuoi allenamenti, al sonno e alla tua salute quotidiana su Garmin.",
+  "common.footer.disclaimer": "MCP for Garmin è un progetto open source indipendente. Usa la Garmin Connect Personal API ufficiale, ma non è realizzato né approvato da Garmin e non è affiliato a Garmin. Garmin è un marchio registrato di Garmin Oy.",
+  "common.footer.language": "Lingua",
+  "common.footer.legal": "Informazioni legali e contatti",
+  "common.footer.privacy": "Privacy",
+  "common.footer.terms": "Condizioni",
+  "common.footer.contact": "Contatti",
+
+  "common.never": "mai",
+
+  "common.flash.saved": "Modifiche salvate.",
+  "common.flash.removed": "Il collegamento con Garmin è stato rimosso.",
+  "common.flash.revoked": "Accesso revocato.",
+  "common.flash.password": "Password modificata.",
+  "common.flash.sessions": "Uscita eseguita da tutti gli altri browser.",
+  "common.flash.settings": "Impostazioni del server salvate.",
+  "common.flash.user": "Utente aggiornato.",
+  "common.flash.rejected": "Richiesta rifiutata ed eliminata.",
+  "common.flash.deleted": "Eliminato.",
+  "common.flash.passwordreset": "Password aggiornata. Accedi, per favore.",
+  "common.flash.welcome": "Ti diamo il benvenuto! Collega qui sotto il tuo account Garmin, poi collega la tua app di IA.",
+  "common.flash.denied": "Accesso negato.",
+  "common.flash.csrf": "Il modulo è scaduto. Riprova.",
+  "common.flash.lastadmin": "Non puoi rimuovere l'ultimo amministratore.",
+
+  "common.error.tooManyAttempts": "Troppi tentativi. Attendi qualche minuto e riprova.",
+  "common.error.forbidden": "Non hai accesso a questa pagina.",
+  "common.error.notFoundTitle": "Pagina non trovata",
+  "common.error.notFoundText": "Questo indirizzo non esiste su questo server.",
+  "common.error.goHome": "Vai alla pagina iniziale",
+  "common.error.title": "Errore",
+  "common.error.somethingWrong": "Si è verificato un problema",
+  "common.error.tryAgain": "Riprova tra qualche istante.",
+  "common.error.badRequestTitle": "Impossibile leggere questa richiesta",
+  "common.error.tooLarge": "Ciò che hai inviato è troppo grande. Torna indietro, accorcialo e riprova.",
+  "common.error.badRequest": "Il tuo browser ha inviato qualcosa che questo server non riesce a leggere. Torna indietro, ricarica la pagina e riprova.",
+
+  "common.copy": "Copia",
+
+  "common.js.copied": "Copiato",
+  "common.js.live": "In tempo reale",
+  "common.js.paused": "In pausa",
+  "common.js.reconnecting": "Riconnessione in corso",
+  "common.js.signedOut": "Uscita eseguita, ricarica la pagina",
+  "common.js.ok": "ok",
+  "common.js.error": "errore",
+} satisfies Record<keyof typeof en, string>;

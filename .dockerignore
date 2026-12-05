@@ -1,0 +1,16 @@
+node_modules
+dist
+data
+coverage
+.git
+.github
+test
+docs
+# The image keeps deploy/server: pull deploys (deploy/server/pull-deploy.sh) install it from there.
+deploy/*
+!deploy/server
+*.log
+.env
+.env.*
+# The logo sources: the image uses the icons generated into src/web/brand-assets.ts.
+assets
