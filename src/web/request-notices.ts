@@ -28,6 +28,12 @@
  * ignoring it is safe. It has an HTML version (recovery-mail.ts) and contains no text the person
  * typed.
  *
+ * While the service is not open yet (the waitlist reply in the server settings), a person who
+ * requests access gets a short plain-text e-mail that says so, in the language they requested
+ * access in; an administrator can also send it to everyone already waiting. It goes in the
+ * background, one at a time, at most once per person (the database records it), and contains no
+ * text the person typed.
+ *
  * The test e-mail and the welcome e-mail are sent while a page waits. The mail server can accept
  * the connection and then never answer, so the page waits for the delivery until a deadline at
  * most, then says it did not answer; the e-mail may still go out afterwards. The copy in the
@@ -92,6 +98,8 @@ export interface NoticeTiming {
   gapMs?: number;
   /** Waits before trying again when no e-mail could be sent. After the last one, the requests are given up. */
   retryMs?: number[];
+  /** The pause between two "not open yet" e-mails, so a long list stays under the mail server's rate limits. */
+  waitlistGapMs?: number;
 }
 
 export interface RequestNoticesOptions extends NoticeTiming {
@@ -306,6 +314,17 @@ export class RequestNotices {
   private readonly gapMs: number;
   private readonly retryMs: number[];
   private readonly sendTimeoutMs: number;
+  private readonly waitlistGapMs: number;
+  /** Ends the pause between two "not open yet" e-mails early (at close). */
+  private wakeWaitlist: (() => void) | undefined;
+  /** "Not open yet" e-mails in a row whose recipient the mail server refused. */
+  private waitlistRefusedInRow = 0;
+  /**
+   * Requests whose address the mail server refused for good (5xx at RCPT TO): later runs skip
+   * them, so they cannot stop every run before the people after them (memory only: a restart,
+   * for example after fixing the mail settings, tries them again).
+   */
+  private readonly waitlistRefused = new Set<string>();
   private timer: NodeJS.Timeout | undefined;
   private dueAt = 0;
   private lastSentAt = 0;
@@ -316,6 +335,9 @@ export class RequestNotices {
   private closed = false;
   /** The last e-mail per administrator, shown on the admin page (memory only). */
   private readonly results = new Map<string, NoticeResult>();
+  /** Requests whose "not open yet" e-mail is queued or being sent. */
+  private readonly waitlistQueued = new Set<string>();
+  private waitlistRun: Promise<void> = Promise.resolve();
 
   constructor(private readonly opts: RequestNoticesOptions) {
     if (opts.send && !opts.from) throw new Error("A sender address is needed to send e-mails (NOTIFY_FROM)");
@@ -325,6 +347,7 @@ export class RequestNotices {
     this.gapMs = opts.gapMs ?? 10 * 60_000;
     this.retryMs = opts.retryMs ?? [5 * 60_000, 30 * 60_000, 2 * 3600_000];
     this.sendTimeoutMs = opts.sendTimeoutMs ?? 20_000;
+    this.waitlistGapMs = opts.waitlistGapMs ?? 2_000;
   }
 
   /** Whether e-mails can be sent at all (SMTP_URL is set): then an approved person gets a welcome e-mail. */
@@ -348,6 +371,92 @@ export class RequestNotices {
   /** Someone requested access: e-mail the administrators soon. */
   requested(): void {
     this.schedule(this.delayMs);
+  }
+
+  /**
+   * Queue the "not open yet" e-mail for these access requests, sent in the background one at a
+   * time. Requests that had it already, or that were answered in the meantime, are skipped.
+   * Returns how many were queued (0 without a mail server).
+   */
+  waitlist(ids: string[]): number {
+    if (!this.send || this.closed) return 0;
+    let queued = 0;
+    for (const id of ids) {
+      if (this.waitlistQueued.has(id) || this.waitlistRefused.has(id)) continue;
+      this.waitlistQueued.add(id);
+      queued++;
+      this.waitlistRun = this.waitlistRun.then(() => this.sendWaitlist(id).finally(() => this.waitlistQueued.delete(id)));
+    }
+    return queued;
+  }
+
+  /** Whether the mail server refused this request's address for good (the admin page leaves it out). */
+  waitlistRefusedFor(id: string): boolean {
+    return this.waitlistRefused.has(id);
+  }
+
+  private async sendWaitlist(id: string): Promise<void> {
+    // No longer queued: an earlier failure stopped the run.
+    if (this.closed || !this.waitlistQueued.has(id)) return;
+    const person = this.store.getUser(id);
+    if (!person?.pending || person.waitlistMailedAt !== undefined || person.demo || !isEmail(person.email)) return;
+    const lang = isLocale(person.lang) ? person.lang : DEFAULT_LOCALE;
+    try {
+      await this.send!({ to: person.email, from: this.opts.from!, ...(isEmail(CONTACT_EMAIL) ? { replyTo: CONTACT_EMAIL } : {}), ...this.waitlistMail(lang) });
+      this.store.markWaitlistMailed(id);
+      this.waitlistRefusedInRow = 0;
+      this.opts.log('"Not open yet" e-mail sent for an access request');
+    } catch (error) {
+      const problem = classifySendError(error);
+      this.opts.log(`"Not open yet" e-mail for an access request failed (${problem})`);
+      // Only a permanent refusal of this one recipient lets the run go on, and not twice in a row
+      // (a relay refusal also comes at RCPT TO): anything else would fail the same way for the
+      // next ones, each with a new sign-in to the mail server. The rest stay unmarked, so the
+      // admin page offers to send them again.
+      const e = error as { responseCode?: unknown; command?: unknown };
+      const recipientRefused = e?.command === "RCPT TO" && typeof e.responseCode === "number" && e.responseCode >= 500;
+      if (recipientRefused) this.waitlistRefused.add(id);
+      this.waitlistRefusedInRow = recipientRefused ? this.waitlistRefusedInRow + 1 : 0;
+      if (!recipientRefused || this.waitlistRefusedInRow > 1) {
+        this.waitlistRefusedInRow = 0;
+        const left = this.waitlistQueued.size - 1;
+        this.waitlistQueued.clear();
+        if (left > 0) this.opts.log(`Stopped sending the "not open yet" e-mail; ${left} left for later`);
+        return;
+      }
+    }
+    if (!this.closed && this.waitlistQueued.size > 1 && this.waitlistGapMs > 0) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, this.waitlistGapMs);
+        timer.unref();
+        this.wakeWaitlist = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+      this.wakeWaitlist = undefined;
+    }
+  }
+
+  private waitlistMail(lang: Locale): { subject: string; text: string } {
+    const app = t("common.appName", undefined, lang);
+    const text = [
+      t("admin.welcome.hello", undefined, lang),
+      "",
+      t("admin.waitlist.mail.thanks", { app }, lang),
+      "",
+      t("admin.waitlist.mail.notOpen", { app }, lang),
+      t("admin.waitlist.mail.later", { app }, lang),
+      "",
+      t("admin.welcome.questions", undefined, lang),
+      "",
+      "-- ",
+      app,
+      this.opts.publicUrl.href,
+      "",
+      t("common.footer.disclaimer", undefined, lang),
+    ].join("\n");
+    return { subject: t("admin.waitlist.mail.subject", { app }, lang), text };
   }
 
   /** Where this administrator's e-mails go, or why none can be sent, and how the last one went. */
@@ -473,8 +582,9 @@ export class RequestNotices {
     this.closed = true;
     clearTimeout(this.timer);
     this.timer = undefined;
+    this.wakeWaitlist?.();
     let limit: NodeJS.Timeout | undefined;
-    await Promise.race([this.queue, new Promise<void>((resolve) => (limit = setTimeout(resolve, maxMs)))]);
+    await Promise.race([Promise.all([this.queue, this.waitlistRun]), new Promise<void>((resolve) => (limit = setTimeout(resolve, maxMs)))]);
     clearTimeout(limit);
   }
 

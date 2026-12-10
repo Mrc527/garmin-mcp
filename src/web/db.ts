@@ -136,6 +136,8 @@ const MIGRATIONS: string[] = [
    );
    CREATE INDEX password_resets_user ON password_resets(user_id);
    CREATE INDEX password_resets_expiry ON password_resets(expires_at);`,
+  // 5: when a person waiting for access got the "not open yet" e-mail (each person gets it once)
+  `ALTER TABLE users ADD COLUMN waitlist_mailed_at INTEGER;`,
 ];
 
 export type Db = DatabaseSync;

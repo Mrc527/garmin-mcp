@@ -64,6 +64,7 @@ export default {
   "auth.requestSent.email": "Quando la tua richiesta sarà approvata, riceverai un'e-mail con i passi successivi.",
   "auth.requestSent.signInLater": "Quando la richiesta sarà approvata, accedi con la tua e-mail e la tua password. Se avevi già inviato una richiesta per questo indirizzo, vale solo la prima: usa la password che avevi scelto allora.",
   "auth.requestSent.expiry": "Le richieste senza risposta vengono eliminate dopo 30 giorni. A quel punto potrai inviarne una nuova.",
+  "auth.requestSent.notOpen": "{app} non è ancora aperto. La tua richiesta resta salvata finché non sarà pronto, quindi non devi inviarne un'altra.",
   "auth.requestSent.goToSignIn": "Vai all'accesso",
 
   "auth.password.tooShort.one": "Usa almeno {n} carattere.",

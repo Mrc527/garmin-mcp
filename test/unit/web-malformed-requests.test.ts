@@ -63,6 +63,7 @@ const FORM_ROUTES = [
   "/admin/demo",
   "/admin/demo/reset",
   "/admin/requests/action",
+  "/admin/requests/waitlist",
   "/admin/notices",
   "/admin/notices/test",
   "/admin/clients/delete",

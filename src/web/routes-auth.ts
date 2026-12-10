@@ -205,7 +205,7 @@ export function authRoutes(ctx: WebContext): Router {
         <div class="card">
           <p>${ctx.notices.canSend ? t("auth.requestSent.email") : t("auth.requestSent.noEmail")}</p>
           <p>${t("auth.requestSent.signInLater")}</p>
-          <p class="fine">${t("auth.requestSent.expiry")}</p>
+          <p class="fine">${ctx.store.getSettings().waitlistReply ? t("auth.requestSent.notOpen", { app: t("common.appName") }) : t("auth.requestSent.expiry")}</p>
           <div class="stack"><a class="button secondary block" href="/login">${t("auth.requestSent.goToSignIn")}</a></div>
         </div>
       </div>`,
@@ -243,13 +243,17 @@ export function authRoutes(ctx: WebContext): Router {
       // Same answer and similar timing whether or not the email has an account, so a request
       // never tells strangers which addresses are registered. The queue limit comes first for
       // the same reason.
-      if (ctx.store.countAccessRequests() >= MAX_ACCESS_REQUESTS) {
+      // While the service is not open yet, old requests are kept (not deleted after 30 days):
+      // only the last 30 days count, so the cap still stops floods without locking people out.
+      const since = ctx.store.getSettings().waitlistReply ? Date.now() - 30 * 86_400_000 : 0;
+      if (ctx.store.countAccessRequests(since) >= MAX_ACCESS_REQUESTS) {
         return signupPage(req, res, t("auth.error.tooManyOpenRequests"), values, 429);
       }
       const hash = await hashPassword(password);
       if (ctx.store.getUserByEmail(values.email)) return requestSent(req, res);
+      let created;
       try {
-        const created = ctx.store.createUser(values.email, hash, false, { note: values.note });
+        created = ctx.store.createUser(values.email, hash, false, { note: values.note });
         // The welcome e-mail, once the request is approved, is written in this language.
         ctx.store.setLang(created.id, locale());
       } catch {
@@ -257,6 +261,8 @@ export function authRoutes(ctx: WebContext): Router {
       }
       ctx.log("New access request");
       ctx.notices.requested();
+      // In the background: the answer must not take longer than for an address that has an account.
+      if (ctx.store.getSettings().waitlistReply) ctx.notices.waitlist([created.id]);
       return requestSent(req, res);
     }
     // A valid invite replaces a waiting request for the same address (which anyone could have

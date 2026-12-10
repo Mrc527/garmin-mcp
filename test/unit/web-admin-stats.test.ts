@@ -224,11 +224,12 @@ describe("usage statistics", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "garmin-stats-"));
     try {
       const old = openDatabase(dir);
-      // The schema of the version before migration 3: without the time index and the reset table.
-      old.exec("DROP INDEX activity_at; DROP TABLE password_resets; PRAGMA user_version = 2;");
+      // The schema of the version before migration 3: without the time index, the reset table and
+      // the waitlist column.
+      old.exec("DROP INDEX activity_at; DROP TABLE password_resets; ALTER TABLE users DROP COLUMN waitlist_mailed_at; PRAGMA user_version = 2;");
       old.close();
       const db = openDatabase(dir);
-      expect((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(4);
+      expect((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(5);
       expect((db.prepare("PRAGMA index_list(activity)").all() as { name: string }[]).map((r) => r.name)).toContain("activity_at");
       expect((db.prepare("SELECT COUNT(*) AS n FROM password_resets").get() as { n: number }).n).toBe(0);
       db.close();

@@ -59,6 +59,8 @@ export interface User {
    * the language a person requested access in (for the welcome e-mail).
    */
   lang?: string;
+  /** When a person waiting for access got the "not open yet" e-mail (each person gets it once). */
+  waitlistMailedAt?: number;
 }
 
 /** The test call made when Garmin was connected (the account page shows it; it never calls Garmin). */
@@ -122,6 +124,11 @@ export interface ServerSettings {
   accessTokenTtlMinutes: number;
   refreshTokenTtlDays: number;
   sessionTtlDays: number;
+  /**
+   * The service is not open yet: each new access request gets an e-mail that says so, and open
+   * requests are kept past 30 days (until an administrator answers them).
+   */
+  waitlistReply: boolean;
 }
 
 export const DEFAULT_SETTINGS: ServerSettings = {
@@ -135,6 +142,7 @@ export const DEFAULT_SETTINGS: ServerSettings = {
   accessTokenTtlMinutes: 60,
   refreshTokenTtlDays: 60,
   sessionTtlDays: 14,
+  waitlistReply: false,
 };
 
 export interface TokenRecord {
@@ -214,6 +222,7 @@ function toUser(r: Row): User {
     ...(Number(r.demo) === 1 && Number(r.demo_read_only) === 1 ? { demoReadOnly: true } : {}),
     notifyRequests: Number(r.notify_requests ?? 1) === 1,
     ...(r.lang != null ? { lang: String(r.lang) } : {}),
+    ...(r.waitlist_mailed_at != null ? { waitlistMailedAt: Number(r.waitlist_mailed_at) } : {}),
   };
 }
 
@@ -301,8 +310,9 @@ export class Store {
     return (this.db.prepare("SELECT * FROM users WHERE pending = 1 AND disabled = 1 ORDER BY created_at").all() as Row[]).map(toUser);
   }
 
-  countAccessRequests(): number {
-    return Number((this.db.prepare("SELECT COUNT(*) AS n FROM users WHERE pending = 1 AND disabled = 1").get() as Row).n);
+  /** Open access requests, or only those sent at or after `sinceMs`. */
+  countAccessRequests(sinceMs = 0): number {
+    return Number((this.db.prepare("SELECT COUNT(*) AS n FROM users WHERE pending = 1 AND disabled = 1 AND created_at >= ?").get(sinceMs) as Row).n);
   }
 
   /** Approve an access request. Returns false when the account is not waiting for approval. */
@@ -321,6 +331,17 @@ export class Store {
     return (
       this.db.prepare("SELECT * FROM users WHERE pending = 1 AND disabled = 1 AND request_notified = 0 ORDER BY created_at").all() as Row[]
     ).map(toUser);
+  }
+
+  /** Open access requests that have not had the "not open yet" e-mail, oldest first. */
+  listWaitlistUnmailed(): User[] {
+    return (
+      this.db.prepare("SELECT * FROM users WHERE pending = 1 AND disabled = 1 AND waitlist_mailed_at IS NULL ORDER BY created_at").all() as Row[]
+    ).map(toUser);
+  }
+
+  markWaitlistMailed(id: string): void {
+    this.db.prepare("UPDATE users SET waitlist_mailed_at = ? WHERE id = ? AND pending = 1 AND disabled = 1").run(now(), id);
   }
 
   /** Remember that the administrators were told about these requests. */
@@ -1025,8 +1046,11 @@ export class Store {
     this.db.prepare("DELETE FROM garmin_calls WHERE at < ?").run(t - 8 * 86_400_000);
     // Expired blocks (the limiter filters them at load anyway; this keeps the table small).
     this.db.prepare("DELETE FROM settings WHERE key LIKE 'garmin_blocked_until:%' AND CAST(value AS INTEGER) < ?").run(t);
-    // Access requests nobody answered within 30 days.
-    this.db.prepare("DELETE FROM users WHERE pending = 1 AND disabled = 1 AND created_at < ?").run(t - 30 * 86_400_000);
+    // Access requests nobody answered within 30 days, unless the service is not open yet: those
+    // people were told they will hear when it is ready.
+    if (!this.getSettings().waitlistReply) {
+      this.db.prepare("DELETE FROM users WHERE pending = 1 AND disabled = 1 AND created_at < ?").run(t - 30 * 86_400_000);
+    }
     // Claude registers a new client for every fresh connection. Registrations nobody approved are
     // dropped after a day; approved clients only once they have had no live token for 90 days
     // (an app may still come back with its stored client id before that).

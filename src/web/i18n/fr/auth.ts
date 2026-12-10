@@ -60,6 +60,7 @@ export default {
   "auth.requestSent.email": "Une fois votre demande approuvée, vous recevrez un e-mail avec les prochaines étapes.",
   "auth.requestSent.signInLater": "Une fois votre demande approuvée, connectez-vous avec votre adresse e-mail et votre mot de passe. Si vous aviez déjà envoyé une demande pour cette adresse, seule la première compte : utilisez le mot de passe choisi à ce moment-là.",
   "auth.requestSent.expiry": "Les demandes restées sans réponse pendant 30 jours sont supprimées. Vous pourrez alors en envoyer une nouvelle.",
+  "auth.requestSent.notOpen": "{app} n'est pas encore ouvert. Votre demande est conservée jusqu'à ce qu'il soit prêt : vous n'avez pas besoin d'en envoyer une nouvelle.",
   "auth.requestSent.goToSignIn": "Aller à la page de connexion",
   "auth.password.tooShort.one": "Utilisez au moins {n} caractère.",
   "auth.password.tooShort.other": "Utilisez au moins {n} caractères.",

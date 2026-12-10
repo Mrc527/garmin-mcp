@@ -120,6 +120,12 @@ export function adminRoutes(ctx: WebContext): Router {
     const unreadable = ctx.store.unreadableGarminUserIds();
     const garminWorks = (u: (typeof users)[number]) => u.hasGarmin && !u.garminNeedsReconnect && !u.demo && !unreadable.has(u.id);
     const requests = ctx.store.listAccessRequests();
+    // Who the "not open yet" button would e-mail: only while that reply is on, and not addresses
+    // that are not ordinary or that the mail server refused for good.
+    const unmailed = settings.waitlistReply
+      ? requests.filter((u) => u.waitlistMailedAt === undefined && isEmail(u.email) && !ctx.notices.waitlistRefusedFor(u.id)).length
+      : 0;
+    const app = t("common.appName");
     const activity = ctx.store.activityCounts(Date.now() - 7 * 86_400_000);
     const invites = ctx.store.listInvites();
     const clients = ctx.store.listClients(200);
@@ -186,6 +192,7 @@ export function adminRoutes(ctx: WebContext): Router {
           </div>
           <div class="group">
           <label class="check"><input type="checkbox" name="forceReadOnly" ${settings.forceReadOnly ? "checked" : ""}><span>${t("admin.settings.readOnly.label")} <span class="hint">${t("admin.settings.readOnly.hint")}</span></span></label>
+          <label class="check"><input type="checkbox" name="waitlistReply" ${settings.waitlistReply ? "checked" : ""}><span>${t("admin.settings.waitlist.label", { app })} <span class="hint">${t("admin.settings.waitlist.hint", { app })}</span></span></label>
           </div>
           <h3>${t("admin.settings.connections")}</h3>
           <label for="allowedRedirectHosts">${t("admin.settings.redirectHosts.label")}<span class="hint">${th("admin.settings.redirectHosts.hint")}</span></label>
@@ -214,18 +221,23 @@ export function adminRoutes(ctx: WebContext): Router {
         <h2>${t("admin.requests.title")}</h2>
         ${requests.length
           ? html`<p class="muted">${t("admin.requests.intro")}</p>
+            ${settings.waitlistReply ? html`<p>${t("admin.waitlist.active", { app })}</p>` : ""}
             <p>${th("admin.requests.warning")}</p>
             <div class="table-wrap wide"><table><tr><th>${t("admin.requests.col.email")}</th><th>${t("admin.requests.col.requested")}</th><th>${t("admin.requests.col.message")}</th><th>${t("admin.requests.col.actions")}</th></tr>
               ${requests.map((u) => {
                 const action = (name: string, label: string, confirm?: string, danger = false) =>
                   html`<form method="post" action="/admin/requests/action" class="inline">${csrf}<input type="hidden" name="id" value="${u.id}"><input type="hidden" name="action" value="${name}">
                     <button class="${danger ? "danger" : ""} small" ${confirm ? html`data-confirm="${confirm}"` : ""}>${label}</button></form>`;
-                return html`<tr><td>${u.email}</td><td>${formatDate(u.createdAt)}</td><td>${u.requestNote ?? ""}</td>
+                return html`<tr><td>${u.email}</td><td>${formatDate(u.createdAt)}${u.waitlistMailedAt !== undefined ? html`<br><span class="hint">${t("admin.waitlist.mailed")}</span>` : ""}</td><td>${u.requestNote ?? ""}</td>
                   <td><div class="row-actions">${action("approve", t("admin.requests.approve"))} ${action("reject", t("admin.requests.reject"), t("admin.requests.confirmReject", { email: u.email }), true)}</div></td></tr>`;
               })}</table></div>
             ${requests.length > 1
               ? html`<form method="post" action="/admin/requests/action" class="actions">${csrf}<input type="hidden" name="action" value="reject-all">
                   <button class="secondary small" data-confirm="${tn("admin.requests.confirmRejectAll", requests.length)}">${t("admin.requests.rejectAll")}</button></form>`
+              : ""}
+            ${unmailed > 0 && ctx.notices.canSend
+              ? html`<form method="post" action="/admin/requests/waitlist" class="actions">${csrf}
+                  <button class="secondary small" data-confirm="${tn("admin.waitlist.confirm", unmailed)}">${tn("admin.waitlist.send", unmailed, { app })}</button></form>`
               : ""}`
           : html`<p class="muted">${settings.registration === "approval"
               ? t("admin.requests.none")
@@ -372,6 +384,7 @@ export function adminRoutes(ctx: WebContext): Router {
       accessTokenTtlMinutes: clampInt(b.accessTokenTtlMinutes, 5, 1440, current.accessTokenTtlMinutes),
       refreshTokenTtlDays: clampInt(b.refreshTokenTtlDays, 1, 365, current.refreshTokenTtlDays),
       sessionTtlDays: clampInt(b.sessionTtlDays, 1, 90, current.sessionTtlDays),
+      waitlistReply: bool(b.waitlistReply),
     };
     ctx.store.saveSettings(next);
     ctx.log("Server settings changed by an administrator");
@@ -525,6 +538,17 @@ export function adminRoutes(ctx: WebContext): Router {
       return void res.redirect(303, "/admin?m=rejected#requests");
     }
     res.redirect(303, "/admin#requests");
+  });
+
+  // The "not open yet" e-mail to everyone waiting who has not had it (sent in the background).
+  r.post("/admin/requests/waitlist", perUserLimit(5), form, (req, res) => {
+    if (!csrfOk(req, res, ctx.cookies)) return render(req, res, { flash: { kind: "error", text: t("admin.error.formExpired") } }, 400);
+    // The e-mail promises news when the service is ready: only while requests are kept that long.
+    if (!ctx.store.getSettings().waitlistReply) return render(req, res, { flash: { kind: "error", text: t("admin.waitlist.off", { app: t("common.appName") }) } });
+    if (!ctx.notices.canSend) return render(req, res, { flash: { kind: "error", text: t("admin.waitlist.cannotSend", { reason: noticeProblemText("noSmtp") }) } });
+    const queued = ctx.notices.waitlist(ctx.store.listWaitlistUnmailed().filter((u) => isEmail(u.email)).map((u) => u.id));
+    ctx.log(`An administrator sent the "not open yet" e-mail to ${queued} waiting access request(s)`);
+    render(req, res, { flash: queued ? { kind: "ok", text: tn("admin.waitlist.queued", queued) } : { kind: "info", text: t("admin.waitlist.nothing") } });
   });
 
   r.post("/admin/notices", form, (req, res) => {

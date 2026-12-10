@@ -68,6 +68,7 @@ export default {
   "auth.requestSent.email": "Once your request is approved, you get an email with the next steps.",
   "auth.requestSent.signInLater": "Once it is approved, sign in with your email and password. If you had already sent a request for this address, only the first one counts: use the password you chose then.",
   "auth.requestSent.expiry": "Requests that are not answered within 30 days are deleted. You can then send a new one.",
+  "auth.requestSent.notOpen": "{app} is not open yet. Your request is kept until it is ready, so you do not need to send a new one.",
   "auth.requestSent.goToSignIn": "Go to sign in",
 
   // Password rules (also used when changing the password)
