@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "ch.visin.mcp/garmin",
   "title": "MCP for Garmin",
-  "description": "Independent, not by Garmin: read your Garmin workouts, daily activity, sleep, stress, body battery, HRV, heart rate, weight, VO2max and fitness age. Read-only.",
+  "description": "Independent, not by Garmin: read your Garmin workouts, sleep, stress, HRV and more. Read-only.",
   "version": "0.1.0",
   "websiteUrl": "https://garmin.mcp.visin.ch",
   "icons": [
