@@ -22,7 +22,7 @@ import { securityTxt } from "./security-txt.js";
 /** The hub's mark: the colors of the MCP for Garmin logo, with servers linked to a center. */
 export const HUB_MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 <title>MCP servers</title>
-<defs><linearGradient id="bg" x1="96" y1="0" x2="416" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffab45"/><stop offset=".5" stop-color="#f2602c"/><stop offset="1" stop-color="#b8243a"/></linearGradient></defs>
+<defs><linearGradient id="bg" x1="96" y1="0" x2="416" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4be08f"/><stop offset=".5" stop-color="#14a86e"/><stop offset="1" stop-color="#0b6a5e"/></linearGradient></defs>
 <rect width="512" height="512" rx="114" fill="url(#bg)"/>
 <g stroke="#fff" stroke-width="28" stroke-linecap="round" fill="none"><path d="M256 256L256 132M256 256L148 318M256 256L364 318"/></g>
 <g fill="#fff"><circle cx="256" cy="256" r="46"/><circle cx="256" cy="118" r="40"/><circle cx="136" cy="326" r="40"/><circle cx="376" cy="326" r="40"/></g>

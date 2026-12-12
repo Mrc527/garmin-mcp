@@ -46,7 +46,7 @@ export function brandRoutes(): Router {
       start_url: "/",
       display: "browser",
       background_color: "#f5f5f7",
-      theme_color: "#f2602c",
+      theme_color: "#14a86e",
       icons: [
         { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
         { src: "/icon.svg", sizes: "any", type: "image/svg+xml" },
